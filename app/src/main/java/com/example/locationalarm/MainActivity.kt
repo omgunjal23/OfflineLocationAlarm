@@ -174,7 +174,8 @@ class MainActivity : AppCompatActivity() {
         val point = selectedPoint ?: return
         val distStr = if (remainingMeters != null) {
             if (remainingMeters >= 1000f) {
-                String.format("%.2f km (%d m)", remainingMeters / 1000f, remainingMeters.toInt())
+                val km = String.format("%.2f", remainingMeters / 1000f)
+                "$km km (${remainingMeters.toInt()} m)"
             } else {
                 "${remainingMeters.toInt()} meters"
             }
@@ -182,14 +183,9 @@ class MainActivity : AppCompatActivity() {
             "Calculating GPS..."
         }
 
-        tvStatus.text = String.format(
-            "Status: Active | Remaining: %s
-Target: %.4f, %.4f (%dm)",
-            distStr,
-            point.latitude,
-            point.longitude,
-            selectedRadiusMeters.toInt()
-        )
+        val latStr = String.format("%.4f", point.latitude)
+        val lngStr = String.format("%.4f", point.longitude)
+        tvStatus.text = "Status: Active | Remaining: $distStr\nTarget: $latStr, $lngStr (${selectedRadiusMeters.toInt()}m)"
     }
 
     private fun setupMap() {
@@ -248,7 +244,7 @@ Target: %.4f, %.4f (%dm)",
 
                 searchJob = lifecycleScope.launch {
                     delay(450L)
-                    val results = fetchPlacesFromNominatim(query, limit = 5)
+                    val results = fetchPlacesFromNominatim(query, 5)
                     if (results.isNotEmpty()) {
                         currentSuggestions = results
                         adapter.clear()
@@ -276,7 +272,7 @@ Target: %.4f, %.4f (%dm)",
                 hideKeyboard(etSearchPlace)
                 lifecycleScope.launch {
                     Toast.makeText(this@MainActivity, "Searching...", Toast.LENGTH_SHORT).show()
-                    val results = fetchPlacesFromNominatim(query, limit = 1)
+                    val results = fetchPlacesFromNominatim(query, 1)
                     if (results.isNotEmpty()) {
                         jumpToPlace(results[0])
                     } else {
@@ -305,7 +301,8 @@ Target: %.4f, %.4f (%dm)",
             val list = mutableListOf<PlaceSuggestion>()
             try {
                 val encodedQuery = URLEncoder.encode(query, "UTF-8")
-                val url = URL("https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=json&limit=$limit")
+                val endpoint = "https://nominatim.openstreetmap.org/search?q=$encodedQuery&format=json&limit=$limit"
+                val url = URL(endpoint)
 
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -368,10 +365,12 @@ Target: %.4f, %.4f (%dm)",
         selectedPoint = point
         selectedTargetName = placeName
 
+        val latStr = String.format("%.4f", point.latitude)
+        val lngStr = String.format("%.4f", point.longitude)
         tvSelectedCoords.text = if (placeName.isNotEmpty()) {
-            String.format("%s (%.4f, %.4f)", placeName, point.latitude, point.longitude)
+            "$placeName ($latStr, $lngStr)"
         } else {
-            String.format("Target: %.5f, %.5f", point.latitude, point.longitude)
+            "Target: $latStr, $lngStr"
         }
 
         if (targetMarker == null) {
@@ -412,7 +411,8 @@ Target: %.4f, %.4f (%dm)",
                 updateActiveStatusText(meters)
             } else {
                 val distStr = if (meters >= 1000f) {
-                    String.format("%.2f km (%d m)", meters / 1000f, meters.toInt())
+                    val km = String.format("%.2f", meters / 1000f)
+                    "$km km (${meters.toInt()} m)"
                 } else {
                     "${meters.toInt()} meters"
                 }
@@ -510,14 +510,14 @@ Target: %.4f, %.4f (%dm)",
 
     private fun startAlarmService() {
         val point = selectedPoint ?: return
+        val latStr = String.format("%.4f", point.latitude)
+        val lngStr = String.format("%.4f", point.longitude)
 
         val serviceIntent = Intent(this, LocationAlarmService::class.java).apply {
             putExtra("LAT", point.latitude)
             putExtra("LNG", point.longitude)
             putExtra("RADIUS", selectedRadiusMeters)
-            putExtra("NAME", selectedTargetName.ifEmpty {
-                String.format("%.4f, %.4f", point.latitude, point.longitude)
-            })
+            putExtra("NAME", selectedTargetName.ifEmpty { "$latStr, $lngStr" })
         }
 
         ContextCompat.startForegroundService(this, serviceIntent)
