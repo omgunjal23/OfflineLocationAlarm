@@ -9,7 +9,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.preference.PreferenceManager
@@ -30,6 +33,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var seekBarRadius: SeekBar
     private lateinit var tvStatus: TextView
     private lateinit var btnStartAlarm: Button
+    private lateinit var btnMyLocation: FloatingActionButton
 
     private var selectedPoint: GeoPoint? = null
     private var selectedTargetName: String = ""
@@ -67,6 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var targetMarker: Marker? = null
     private var radiusCircle: Polygon? = null
     private var myLocationOverlay: MyLocationNewOverlay? = null
+    private var centerOnNextFix: Boolean = false
 
     data class PlaceSuggestion(val displayName: String, val lat: Double, val lon: Double)
 
@@ -96,10 +102,14 @@ class MainActivity : AppCompatActivity() {
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         if (fineGranted) {
             enableUserLocationOnMap()
-            if (selectedPoint != null) {
+            if (centerOnNextFix) {
+                centerOnNextFix = false
+                locateUserOfflineNow()
+            } else if (selectedPoint != null) {
                 checkBackgroundPermissionAndStart()
             }
         } else {
+            centerOnNextFix = false
             Toast.makeText(this, "Fine Location permission is required!", Toast.LENGTH_LONG).show()
         }
     }
@@ -122,10 +132,12 @@ class MainActivity : AppCompatActivity() {
         seekBarRadius = findViewById(R.id.seekBarRadius)
         tvStatus = findViewById(R.id.tvStatus)
         btnStartAlarm = findViewById(R.id.btnStartAlarm)
+        btnMyLocation = findViewById(R.id.btnMyLocation)
 
         setupMap()
         setupRadiusSlider()
         setupSearchBarWithAutocomplete()
+        setupMyLocationButton()
 
         btnStartAlarm.setOnClickListener {
             validateAndStart()
@@ -142,6 +154,92 @@ class MainActivity : AppCompatActivity() {
 
         restoreSavedAlarmState()
         requestInitialPermissions()
+    }
+
+    private fun setupMyLocationButton() {
+        btnMyLocation.setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                centerOnNextFix = true
+                requestInitialPermissions()
+                return@setOnClickListener
+            }
+
+            val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                Toast.makeText(this, "Turn ON GPS/Location to find your position", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                return@setOnClickListener
+            }
+
+            locateUserOfflineNow()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun locateUserOfflineNow() {
+        if (ActivityCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        enableUserLocationOnMap()
+        val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
+        // First jump immediately to last known GPS fix if available
+        val lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+        if (lastGps != null) {
+            val gp = GeoPoint(lastGps.latitude, lastGps.longitude)
+            myLocationOverlay?.enableFollowLocation()
+            mapView.controller.animateTo(gp, 16.0, 800L)
+            selectedPoint?.let { showEstimatedDistanceImmediately(it) }
+        } else {
+            Toast.makeText(
+                this,
+                "Searching GPS satellites offline... move near open sky if indoors.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+
+        // Also request a fresh satellite GPS update offline
+        val singleFixListener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                val gp = GeoPoint(location.latitude, location.longitude)
+                myLocationOverlay?.enableFollowLocation()
+                mapView.controller.animateTo(gp, 16.0, 800L)
+                selectedPoint?.let { showEstimatedDistanceImmediately(it) }
+                locationManager.removeUpdates(this)
+            }
+
+            @Deprecated("Deprecated in Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+
+        locationManager.requestLocationUpdates(
+            LocationManager.GPS_PROVIDER,
+            1000L,
+            0f,
+            singleFixListener
+        )
+
+        // Stop waiting after 12 seconds to save battery
+        seekBarRadius.postDelayed({
+            try {
+                locationManager.removeUpdates(singleFixListener)
+            } catch (_: Exception) {
+            }
+        }, 12000L)
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     private fun restoreSavedAlarmState() {
@@ -205,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         mapView.setTileSource(esriStreetMap)
         mapView.setMultiTouchControls(true)
         mapView.controller.setZoom(15.0)
-        mapView.controller.setCenter(GeoPoint(19.9975, 73.7898))
+        mapView.controller.setCenter(GeoPoint(18.5204, 73.8567))
 
         val mapEventsReceiver = object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
@@ -240,7 +338,7 @@ class MainActivity : AppCompatActivity() {
                 val query = s?.toString()?.trim() ?: ""
                 searchJob?.cancel()
 
-                if (query.length < 3) return
+                if (query.length < 3 || !isNetworkAvailable()) return
 
                 searchJob = lifecycleScope.launch {
                     delay(450L)
@@ -270,6 +368,14 @@ class MainActivity : AppCompatActivity() {
             val query = etSearchPlace.text.toString().trim()
             if (query.isNotEmpty()) {
                 hideKeyboard(etSearchPlace)
+                if (!isNetworkAvailable()) {
+                    Toast.makeText(
+                        this,
+                        "Offline: Place search needs internet. Tap cached map or use My Location button.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 lifecycleScope.launch {
                     Toast.makeText(this@MainActivity, "Searching...", Toast.LENGTH_SHORT).show()
                     val results = fetchPlacesFromNominatim(query, 1)
