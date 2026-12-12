@@ -2,6 +2,7 @@ package com.example.locationalarm
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.preference.PreferenceManager
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
@@ -24,6 +26,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -54,6 +57,7 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -64,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var btnStartAlarm: Button
     private lateinit var btnMyLocation: FloatingActionButton
+    private lateinit var etSearchPlace: AutoCompleteTextView
 
     private var selectedPoint: GeoPoint? = null
     private var selectedTargetName: String = ""
@@ -78,6 +83,20 @@ class MainActivity : AppCompatActivity() {
 
     private var searchJob: Job? = null
     private var currentSuggestions: List<PlaceSuggestion> = emptyList()
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spokenText = matches?.firstOrNull()?.trim()
+            if (!spokenText.isNullOrEmpty()) {
+                etSearchPlace.setText(spokenText)
+                etSearchPlace.setSelection(spokenText.length)
+                runPlaceLookup(spokenText)
+            }
+        }
+    }
 
     private val distanceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -133,6 +152,7 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         btnStartAlarm = findViewById(R.id.btnStartAlarm)
         btnMyLocation = findViewById(R.id.btnMyLocation)
+        etSearchPlace = findViewById(R.id.etSearchPlace)
 
         setupMap()
         setupRadiusSlider()
@@ -154,6 +174,23 @@ class MainActivity : AppCompatActivity() {
 
         restoreSavedAlarmState()
         requestInitialPermissions()
+    }
+
+    private fun startVoiceRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak city, station, or area...")
+        }
+        try {
+            voiceSearchLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Voice input is not available on this device.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun setupMyLocationButton() {
@@ -188,7 +225,6 @@ class MainActivity : AppCompatActivity() {
         enableUserLocationOnMap()
         val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
-        // First jump immediately to last known GPS fix if available
         val lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
         if (lastGps != null) {
             val gp = GeoPoint(lastGps.latitude, lastGps.longitude)
@@ -203,7 +239,6 @@ class MainActivity : AppCompatActivity() {
             ).show()
         }
 
-        // Also request a fresh satellite GPS update offline
         val singleFixListener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 val gp = GeoPoint(location.latitude, location.longitude)
@@ -226,7 +261,6 @@ class MainActivity : AppCompatActivity() {
             singleFixListener
         )
 
-        // Stop waiting after 12 seconds to save battery
         seekBarRadius.postDelayed({
             try {
                 locationManager.removeUpdates(singleFixListener)
@@ -320,8 +354,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSearchBarWithAutocomplete() {
-        val etSearchPlace = findViewById<AutoCompleteTextView>(R.id.etSearchPlace)
-        val btnSearch = findViewById<Button>(R.id.btnSearch)
+        val btnSearch = findViewById<ImageButton>(R.id.btnSearch)
+        val btnVoiceSearch = findViewById<ImageButton>(R.id.btnVoiceSearch)
 
         val adapter = ArrayAdapter<String>(
             this,
@@ -364,31 +398,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        btnVoiceSearch.setOnClickListener {
+            hideKeyboard(etSearchPlace)
+            startVoiceRecognition()
+        }
+
         btnSearch.setOnClickListener {
             val query = etSearchPlace.text.toString().trim()
             if (query.isNotEmpty()) {
                 hideKeyboard(etSearchPlace)
-                if (!isNetworkAvailable()) {
-                    Toast.makeText(
-                        this,
-                        "Offline: Place search needs internet. Tap cached map or use My Location button.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@setOnClickListener
-                }
-                lifecycleScope.launch {
-                    Toast.makeText(this@MainActivity, "Searching...", Toast.LENGTH_SHORT).show()
-                    val results = fetchPlacesFromNominatim(query, 1)
-                    if (results.isNotEmpty()) {
-                        jumpToPlace(results[0])
-                    } else {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Place not found. Try adding city name.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
+                runPlaceLookup(query)
             }
         }
 
@@ -398,6 +417,30 @@ class MainActivity : AppCompatActivity() {
                 true
             } else {
                 false
+            }
+        }
+    }
+
+    private fun runPlaceLookup(query: String) {
+        if (!isNetworkAvailable()) {
+            Toast.makeText(
+                this,
+                "Offline: Place search needs internet. Tap cached map or use My Location button.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        lifecycleScope.launch {
+            Toast.makeText(this@MainActivity, "Searching...", Toast.LENGTH_SHORT).show()
+            val results = fetchPlacesFromNominatim(query, 1)
+            if (results.isNotEmpty()) {
+                jumpToPlace(results[0])
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Place not found. Try adding city name.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
