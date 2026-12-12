@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -15,8 +16,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Rounded Pill Search Bar -->
         <LinearLayout
+            android:id="@+id/searchBarContainer"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:layout_marginStart="12dp"
@@ -77,7 +78,6 @@
                 app:tint="#5E35B1" />
         </LinearLayout>
 
-        <!-- Google Maps style My Location Floating Button -->
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/btnMyLocation"
             android:layout_width="wrap_content"
@@ -91,8 +91,8 @@
             app:tint="#1976D2" />
     </FrameLayout>
 
-    <!-- Bottom Control Panel -->
     <LinearLayout
+        android:id="@+id/bottomPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="#FFFFFF"
