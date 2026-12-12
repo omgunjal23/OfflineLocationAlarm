@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -14,20 +15,32 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Floating Search Bar -->
+        <!-- Rounded Pill Search Bar -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_margin="12dp"
-            android:background="#FFFFFF"
-            android:elevation="6dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_rounded_search_bar"
+            android:elevation="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="4dp">
+            android:paddingStart="14dp"
+            android:paddingEnd="8dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="Location pin"
+                android:src="@android:drawable/ic_menu_mylocation"
+                app:tint="#1E88E5" />
 
             <AutoCompleteTextView
                 android:id="@+id/etSearchPlace"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:completionThreshold="3"
@@ -36,16 +49,32 @@
                 android:imeOptions="actionSearch"
                 android:inputType="text"
                 android:maxLines="1"
-                android:padding="10dp"
                 android:textColor="#111111"
-                android:textColorHint="#757575"
+                android:textColorHint="#6E737B"
                 android:textSize="15sp" />
 
-            <Button
+            <ImageButton
+                android:id="@+id/btnVoiceSearch"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Voice search"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_btn_speak_now"
+                app:tint="#3C4043" />
+
+            <ImageButton
                 android:id="@+id/btnSearch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Go" />
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Search location"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_menu_search"
+                app:tint="#5E35B1" />
         </LinearLayout>
 
         <!-- Google Maps style My Location Floating Button -->
@@ -59,8 +88,7 @@
             android:contentDescription="Show my location"
             android:src="@android:drawable/ic_menu_mylocation"
             app:backgroundTint="#FFFFFF"
-            app:tint="#1976D2"
-            xmlns:app="http://schemas.android.com/apk/res-auto" />
+            app:tint="#1976D2" />
     </FrameLayout>
 
     <!-- Bottom Control Panel -->
