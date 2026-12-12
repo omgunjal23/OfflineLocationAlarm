@@ -21,6 +21,8 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
@@ -30,11 +32,14 @@ import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +139,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val osmConfig = Configuration.getInstance()
@@ -144,6 +150,27 @@ class MainActivity : AppCompatActivity() {
         osmConfig.userAgentValue = "OfflineLocationAlarmAndroid/1.0"
 
         setContentView(R.layout.activity_main)
+
+        val searchContainer = findViewById<View>(R.id.searchBarContainer)
+        val bottomPanel = findViewById<View>(R.id.bottomPanel)
+        val baseTopMargin = (12 * resources.displayMetrics.density).toInt()
+        val baseBottomPadding = (16 * resources.displayMetrics.density).toInt()
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootLayout)) { _, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+
+            val searchParams = searchContainer.layoutParams as ViewGroup.MarginLayoutParams
+            searchParams.topMargin = systemBars.top + baseTopMargin
+            searchContainer.layoutParams = searchParams
+
+            bottomPanel.setPadding(
+                bottomPanel.paddingLeft,
+                bottomPanel.paddingTop,
+                bottomPanel.paddingRight,
+                baseBottomPadding + systemBars.bottom
+            )
+            insets
+        }
 
         mapView = findViewById(R.id.mapView)
         tvSelectedCoords = findViewById(R.id.tvSelectedCoords)
