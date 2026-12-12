@@ -81,13 +81,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnMyLocation: FloatingActionButton
     private lateinit var etSearchPlace: AutoCompleteTextView
     private lateinit var bottomPanel: View
+    private lateinit var collapsedContent: View
     private lateinit var searchBarContainer: View
     private lateinit var tvSelectedRingtone: TextView
     private lateinit var switchVibrate: SwitchMaterial
     private lateinit var etAlarmLabel: EditText
     private lateinit var switchLoopAlarm: SwitchMaterial
     private lateinit var switchMaxVolume: SwitchMaterial
+    private lateinit var bottomSheetBehavior: BottomSheetBehavior<View>
 
+    private var bottomSystemInset: Int = 0
     private var selectedPoint: GeoPoint? = null
     private var selectedTargetName: String = ""
     private var selectedRadiusMeters: Float = 500f
@@ -148,6 +151,7 @@ class MainActivity : AppCompatActivity() {
                 if (stopped) {
                     tvStatus.text = "Status: Idle"
                     btnStartAlarm.text = "Start Alarm"
+                    updateBottomSheetPeekHeight()
                 } else {
                     val meters = intent.getFloatExtra(LocationAlarmService.EXTRA_DISTANCE_METERS, -1f)
                     if (meters >= 0f) {
@@ -191,11 +195,16 @@ class MainActivity : AppCompatActivity() {
 
         searchBarContainer = findViewById(R.id.searchBarContainer)
         bottomPanel = findViewById(R.id.bottomPanel)
+        collapsedContent = findViewById(R.id.collapsedContent)
+        bottomSheetBehavior = BottomSheetBehavior.from(bottomPanel)
+        bottomSheetBehavior.state = BottomSheetBehavior.STATE_COLLAPSED
+
         val baseTopMargin = (12 * resources.displayMetrics.density).toInt()
         val baseBottomPadding = (16 * resources.displayMetrics.density).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootLayout)) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            bottomSystemInset = systemBars.bottom
 
             val searchParams = searchBarContainer.layoutParams as ViewGroup.MarginLayoutParams
             searchParams.topMargin = systemBars.top + baseTopMargin
@@ -207,6 +216,7 @@ class MainActivity : AppCompatActivity() {
                 bottomPanel.paddingRight,
                 baseBottomPadding + systemBars.bottom
             )
+            updateBottomSheetPeekHeight()
             insets
         }
 
@@ -223,8 +233,6 @@ class MainActivity : AppCompatActivity() {
         etAlarmLabel = findViewById(R.id.etAlarmLabel)
         switchLoopAlarm = findViewById(R.id.switchLoopAlarm)
         switchMaxVolume = findViewById(R.id.switchMaxVolume)
-
-        BottomSheetBehavior.from(bottomPanel).state = BottomSheetBehavior.STATE_COLLAPSED
 
         setupMap()
         setupRadiusSlider()
@@ -244,10 +252,21 @@ class MainActivity : AppCompatActivity() {
             startService(stopIntent)
             tvStatus.text = "Status: Alarm Stopped"
             btnStartAlarm.text = "Start Alarm"
+            updateBottomSheetPeekHeight()
         }
 
         restoreSavedAlarmState()
+        updateBottomSheetPeekHeight()
         requestInitialPermissions()
+    }
+
+    private fun updateBottomSheetPeekHeight() {
+        collapsedContent.post {
+            val exactHeight = collapsedContent.height + bottomSystemInset
+            if (exactHeight > 0) {
+                bottomSheetBehavior.peekHeight = exactHeight
+            }
+        }
     }
 
     private fun setupAlarmSettingsControls() {
@@ -464,6 +483,7 @@ class MainActivity : AppCompatActivity() {
         val latStr = String.format("%.4f", point.latitude)
         val lngStr = String.format("%.4f", point.longitude)
         tvStatus.text = "Status: Active | Remaining: $distStr\nTarget: $latStr, $lngStr (${selectedRadiusMeters.toInt()}m)"
+        updateBottomSheetPeekHeight()
     }
 
     private fun setupMap() {
@@ -682,6 +702,7 @@ class MainActivity : AppCompatActivity() {
 
         drawRadiusCircle(point, selectedRadiusMeters.toDouble())
         showEstimatedDistanceImmediately(point)
+        updateBottomSheetPeekHeight()
         mapView.invalidate()
     }
 
@@ -714,6 +735,7 @@ class MainActivity : AppCompatActivity() {
                     "${meters.toInt()} meters"
                 }
                 tvStatus.text = "Status: Ready | Distance from you: $distStr"
+                updateBottomSheetPeekHeight()
             }
         }
     }
