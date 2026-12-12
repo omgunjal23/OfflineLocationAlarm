@@ -278,7 +278,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- My Location Floating Button positioned cleanly ABOVE the bottom sheet -->
+    <!-- My Location Floating Button positioned cleanly ABOVE the bottom sheet with a 16dp gap -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/btnMyLocation"
         android:layout_width="wrap_content"
@@ -287,7 +287,7 @@
         android:layout_marginEnd="16dp"
         android:contentDescription="Show my location"
         android:src="@android:drawable/ic_menu_mylocation"
-        android:translationY="-44dp"
+        android:translationY="-72dp"
         app:backgroundTint="#FFFFFF"
         app:elevation="12dp"
         app:layout_anchor="@id/bottomPanel"
