@@ -16,7 +16,7 @@
         android:allowBackup="true"
         android:label="Offline Location Alarm"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MaterialComponents.DayNight.DarkActionBar">
+        android:theme="@style/Theme.OfflineLocationAlarm">
 
         <activity
             android:name=".MainActivity"
