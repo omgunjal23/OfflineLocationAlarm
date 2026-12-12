@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Point
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -74,6 +75,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnStartAlarm: Button
     private lateinit var btnMyLocation: FloatingActionButton
     private lateinit var etSearchPlace: AutoCompleteTextView
+    private lateinit var bottomPanel: View
+    private lateinit var searchBarContainer: View
 
     private var selectedPoint: GeoPoint? = null
     private var selectedTargetName: String = ""
@@ -151,17 +154,17 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_main)
 
-        val searchContainer = findViewById<View>(R.id.searchBarContainer)
-        val bottomPanel = findViewById<View>(R.id.bottomPanel)
+        searchBarContainer = findViewById(R.id.searchBarContainer)
+        bottomPanel = findViewById(R.id.bottomPanel)
         val baseTopMargin = (12 * resources.displayMetrics.density).toInt()
         val baseBottomPadding = (16 * resources.displayMetrics.density).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootLayout)) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
 
-            val searchParams = searchContainer.layoutParams as ViewGroup.MarginLayoutParams
+            val searchParams = searchBarContainer.layoutParams as ViewGroup.MarginLayoutParams
             searchParams.topMargin = systemBars.top + baseTopMargin
-            searchContainer.layoutParams = searchParams
+            searchBarContainer.layoutParams = searchParams
 
             bottomPanel.setPadding(
                 bottomPanel.paddingLeft,
@@ -201,6 +204,21 @@ class MainActivity : AppCompatActivity() {
 
         restoreSavedAlarmState()
         requestInitialPermissions()
+    }
+
+    // Ensures taps falling inside the bottom sheet or top search bar area are ignored by the map
+    private fun isPointInVisibleMapArea(geoPoint: GeoPoint): Boolean {
+        val screenPoint = Point()
+        mapView.projection.toPixels(geoPoint, screenPoint)
+        val tapY = screenPoint.y
+
+        if (bottomPanel.height > 0 && tapY >= bottomPanel.top) {
+            return false
+        }
+        if (searchBarContainer.height > 0 && tapY <= searchBarContainer.bottom) {
+            return false
+        }
+        return true
     }
 
     private fun startVoiceRecognition() {
@@ -368,11 +386,13 @@ class MainActivity : AppCompatActivity() {
 
         val mapEventsReceiver = object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
+                if (!isPointInVisibleMapArea(p)) return false
                 updateTargetLocation(p, "")
                 return true
             }
 
             override fun longPressHelper(p: GeoPoint): Boolean {
+                if (!isPointInVisibleMapArea(p)) return false
                 updateTargetLocation(p, "")
                 return true
             }
