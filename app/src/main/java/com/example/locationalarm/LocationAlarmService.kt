@@ -9,8 +9,10 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.*
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -49,7 +51,6 @@ class LocationAlarmService : Service(), LocationListener {
             return START_NOT_STICKY
         }
 
-        // Stop any existing alarm sound/updates before applying updated target
         ringtone?.stop()
         vibrator?.cancel()
         isAlarmRinging = false
@@ -61,7 +62,6 @@ class LocationAlarmService : Service(), LocationListener {
         targetRadius = intent?.getFloatExtra("RADIUS", prefs.getFloat("RADIUS", 500f)) ?: 500f
         targetName = intent?.getStringExtra("NAME") ?: prefs.getString("NAME", "Selected Target") ?: "Selected Target"
 
-        // Save active state so reopening the app restores everything
         prefs.edit()
             .putBoolean("IS_ACTIVE", true)
             .putFloat("LAT", targetLat.toFloat())
@@ -87,7 +87,6 @@ class LocationAlarmService : Service(), LocationListener {
             return
         }
 
-        // Immediately check last known GPS location so distance displays right away
         locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { lastLoc ->
             onLocationChanged(lastLoc)
         }
@@ -109,20 +108,17 @@ class LocationAlarmService : Service(), LocationListener {
         val distanceInMeters = currentLocation.distanceTo(targetLocation)
         val formattedDistance = formatDistance(distanceInMeters)
 
-        // Save latest distance to SharedPreferences for when app is reopened
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putFloat("LAST_DISTANCE", distanceInMeters)
             .apply()
 
-        // Broadcast live distance to MainActivity if open
         val updateIntent = Intent(ACTION_DISTANCE_UPDATE).apply {
             setPackage(packageName)
             putExtra(EXTRA_DISTANCE_METERS, distanceInMeters)
         }
         sendBroadcast(updateIntent)
 
-        // Update persistent notification
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(
             NOTIFICATION_ID,
@@ -144,41 +140,69 @@ class LocationAlarmService : Service(), LocationListener {
 
     private fun triggerLoudAlarm() {
         isAlarmRinging = true
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val shouldVibrate = prefs.getBoolean("VIBRATE_ENABLED", true)
+        val shouldLoop = prefs.getBoolean("LOOP_ALARM", true)
+        val shouldMaxVolume = prefs.getBoolean("MAX_VOLUME", true)
+        val customLabel = prefs.getString("ALARM_LABEL", "")?.trim() ?: ""
+        val savedUriStr = prefs.getString("RINGTONE_URI", null)
 
-        ringtone = RingtoneManager.getRingtone(applicationContext, alarmUri).apply {
-            audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                isLooping = true
+        if (shouldMaxVolume) {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0)
+        }
+
+        val chosenUri: Uri? = if (!savedUriStr.isNullOrEmpty()) {
+            Uri.parse(savedUriStr)
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        }
+
+        if (chosenUri != null) {
+            ringtone = RingtoneManager.getRingtone(applicationContext, chosenUri)?.apply {
+                audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    isLooping = shouldLoop
+                }
+                play()
             }
-            play()
         }
 
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            vibratorManager.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        if (shouldVibrate) {
+            vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                vibratorManager.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+
+            val pattern = longArrayOf(0, 1000, 500, 1000)
+            val repeatIndex = if (shouldLoop) 0 else -1
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, repeatIndex))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(pattern, repeatIndex)
+            }
         }
 
-        val pattern = longArrayOf(0, 1000, 500, 1000)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        val alertText = if (customLabel.isNotEmpty()) {
+            "$customLabel — Tap Stop to dismiss alarm."
         } else {
-            @Suppress("DEPRECATION")
-            vibrator?.vibrate(pattern, 0)
+            "DESTINATION REACHED! Tap Stop to dismiss alarm."
         }
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(
             NOTIFICATION_ID,
-            buildNotification("DESTINATION REACHED! Tap Stop to dismiss alarm.")
+            buildNotification(alertText)
         )
     }
 
@@ -188,14 +212,12 @@ class LocationAlarmService : Service(), LocationListener {
         vibrator?.cancel()
         locationManager.removeUpdates(this)
 
-        // Clear active alarm state
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("IS_ACTIVE", false)
             .remove("LAST_DISTANCE")
             .apply()
 
-        // Notify MainActivity if open
         val stoppedIntent = Intent(ACTION_DISTANCE_UPDATE).apply {
             setPackage(packageName)
             putExtra(EXTRA_ALARM_STOPPED, true)
