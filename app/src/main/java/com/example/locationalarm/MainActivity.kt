@@ -13,8 +13,10 @@ import android.graphics.Point
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.preference.PreferenceManager
@@ -29,6 +31,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
@@ -42,7 +45,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.switchmaterial.SwitchMaterial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,6 +82,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etSearchPlace: AutoCompleteTextView
     private lateinit var bottomPanel: View
     private lateinit var searchBarContainer: View
+    private lateinit var tvSelectedRingtone: TextView
+    private lateinit var switchVibrate: SwitchMaterial
+    private lateinit var etAlarmLabel: EditText
+    private lateinit var switchLoopAlarm: SwitchMaterial
+    private lateinit var switchMaxVolume: SwitchMaterial
 
     private var selectedPoint: GeoPoint? = null
     private var selectedTargetName: String = ""
@@ -91,6 +101,31 @@ class MainActivity : AppCompatActivity() {
 
     private var searchJob: Job? = null
     private var currentSuggestions: List<PlaceSuggestion> = emptyList()
+
+    private val ringtonePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
+            if (uri != null) {
+                val ringtone = RingtoneManager.getRingtone(this, uri)
+                val title = ringtone?.getTitle(this) ?: "Custom Ringtone"
+                prefs.edit()
+                    .putString("RINGTONE_URI", uri.toString())
+                    .putString("RINGTONE_TITLE", title)
+                    .apply()
+                tvSelectedRingtone.text = title
+            } else {
+                prefs.edit()
+                    .remove("RINGTONE_URI")
+                    .putString("RINGTONE_TITLE", "Silent (No Sound)")
+                    .apply()
+                tvSelectedRingtone.text = "Silent (No Sound)"
+            }
+        }
+    }
 
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -183,13 +218,22 @@ class MainActivity : AppCompatActivity() {
         btnStartAlarm = findViewById(R.id.btnStartAlarm)
         btnMyLocation = findViewById(R.id.btnMyLocation)
         etSearchPlace = findViewById(R.id.etSearchPlace)
+        tvSelectedRingtone = findViewById(R.id.tvSelectedRingtone)
+        switchVibrate = findViewById(R.id.switchVibrate)
+        etAlarmLabel = findViewById(R.id.etAlarmLabel)
+        switchLoopAlarm = findViewById(R.id.switchLoopAlarm)
+        switchMaxVolume = findViewById(R.id.switchMaxVolume)
+
+        BottomSheetBehavior.from(bottomPanel).state = BottomSheetBehavior.STATE_COLLAPSED
 
         setupMap()
         setupRadiusSlider()
         setupSearchBarWithAutocomplete()
         setupMyLocationButton()
+        setupAlarmSettingsControls()
 
         btnStartAlarm.setOnClickListener {
+            saveAlarmSettingsNow()
             validateAndStart()
         }
 
@@ -206,7 +250,64 @@ class MainActivity : AppCompatActivity() {
         requestInitialPermissions()
     }
 
-    // Ensures taps falling inside the bottom sheet or top search bar area are ignored by the map
+    private fun setupAlarmSettingsControls() {
+        val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
+
+        tvSelectedRingtone.text = prefs.getString("RINGTONE_TITLE", "Default Alarm Sound")
+        switchVibrate.isChecked = prefs.getBoolean("VIBRATE_ENABLED", true)
+        etAlarmLabel.setText(prefs.getString("ALARM_LABEL", "") ?: "")
+        switchLoopAlarm.isChecked = prefs.getBoolean("LOOP_ALARM", true)
+        switchMaxVolume.isChecked = prefs.getBoolean("MAX_VOLUME", true)
+
+        findViewById<View>(R.id.rowRingtone).setOnClickListener {
+            val existingUriStr = prefs.getString("RINGTONE_URI", null)
+            val existingUri = if (!existingUriStr.isNullOrEmpty()) {
+                Uri.parse(existingUriStr)
+            } else {
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            }
+
+            val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Alarm Ringtone")
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+            }
+            ringtonePickerLauncher.launch(pickerIntent)
+        }
+
+        switchVibrate.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("VIBRATE_ENABLED", isChecked).apply()
+        }
+
+        switchLoopAlarm.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("LOOP_ALARM", isChecked).apply()
+        }
+
+        switchMaxVolume.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("MAX_VOLUME", isChecked).apply()
+        }
+
+        etAlarmLabel.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                prefs.edit().putString("ALARM_LABEL", s?.toString() ?: "").apply()
+            }
+        })
+    }
+
+    private fun saveAlarmSettingsNow() {
+        val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("VIBRATE_ENABLED", switchVibrate.isChecked)
+            .putString("ALARM_LABEL", etAlarmLabel.text?.toString() ?: "")
+            .putBoolean("LOOP_ALARM", switchLoopAlarm.isChecked)
+            .putBoolean("MAX_VOLUME", switchMaxVolume.isChecked)
+            .apply()
+    }
+
     private fun isPointInVisibleMapArea(geoPoint: GeoPoint): Boolean {
         val screenPoint = Point()
         mapView.projection.toPixels(geoPoint, screenPoint)
