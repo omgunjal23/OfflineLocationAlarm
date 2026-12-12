@@ -78,32 +78,18 @@
             app:tint="#5E35B1" />
     </LinearLayout>
 
-    <!-- My Location Floating Button anchored above the bottom sheet -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/btnMyLocation"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp"
-        android:contentDescription="Show my location"
-        android:src="@android:drawable/ic_menu_mylocation"
-        app:backgroundTint="#FFFFFF"
-        app:layout_anchor="@id/bottomPanel"
-        app:layout_anchorGravity="top|end"
-        app:tint="#1976D2" />
-
-    <!-- Draggable Bottom Sheet: collapsed shows down to Status/Distance; drag up for Alarm Settings -->
+    <!-- Draggable Bottom Sheet -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/bottomPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_bottom_sheet"
         android:clickable="true"
-        android:elevation="12dp"
+        android:elevation="10dp"
         android:focusable="true"
         app:behavior_fitToContents="true"
         app:behavior_hideable="false"
-        app:behavior_peekHeight="252dp"
+        app:behavior_peekHeight="210dp"
         app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
 
         <LinearLayout
@@ -111,77 +97,85 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingStart="16dp"
-            android:paddingTop="10dp"
             android:paddingEnd="16dp"
             android:paddingBottom="20dp">
 
-            <View
-                android:layout_width="38dp"
-                android:layout_height="4dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_sheet_handle" />
-
-            <TextView
-                android:id="@+id/tvSelectedCoords"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="Search or tap anywhere on the map to set target"
-                android:textColor="#111111"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvRadiusLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Alarm Radius: 500 meters"
-                android:textColor="#333333"
-                android:textSize="14sp" />
-
-            <SeekBar
-                android:id="@+id/seekBarRadius"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:max="1900"
-                android:progress="400" />
-
+            <!-- Collapsed Section: Only this part is visible when pulled down -->
             <LinearLayout
+                android:id="@+id/collapsedContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:paddingTop="10dp"
+                android:paddingBottom="16dp">
 
-                <Button
-                    android:id="@+id/btnStartAlarm"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:text="Start Alarm" />
+                <View
+                    android:layout_width="38dp"
+                    android:layout_height="4dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_sheet_handle" />
 
-                <Button
-                    android:id="@+id/btnStopAlarm"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvSelectedCoords"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:backgroundTint="#D32F2F"
-                    android:text="Stop"
-                    android:textColor="#FFFFFF" />
+                    android:layout_marginBottom="8dp"
+                    android:text="Search or tap anywhere on the map to set target"
+                    android:textColor="#111111"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvRadiusLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Alarm Radius: 500 meters"
+                    android:textColor="#333333"
+                    android:textSize="14sp" />
+
+                <SeekBar
+                    android:id="@+id/seekBarRadius"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:max="1900"
+                    android:progress="400" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnStartAlarm"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="Start Alarm" />
+
+                    <Button
+                        android:id="@+id/btnStopAlarm"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:backgroundTint="#D32F2F"
+                        android:text="Stop"
+                        android:textColor="#FFFFFF" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Status: Idle"
+                    android:textColor="#444444"
+                    android:textSize="13sp" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="16dp"
-                android:text="Status: Idle"
-                android:textColor="#444444"
-                android:textSize="13sp" />
-
-            <!-- Divider & Extra Alarm Settings (visible when dragging the panel up) -->
+            <!-- Hidden until dragged up: Divider & Alarm Settings -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
@@ -197,7 +191,6 @@
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
-            <!-- 1. Ringtone Selector -->
             <LinearLayout
                 android:id="@+id/rowRingtone"
                 android:layout_width="match_parent"
@@ -227,7 +220,6 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <!-- 2. Vibrate When Alarm Sounds -->
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switchVibrate"
                 android:layout_width="match_parent"
@@ -239,7 +231,6 @@
                 android:textColor="#111111"
                 android:textSize="14sp" />
 
-            <!-- 3. Label -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -263,7 +254,6 @@
                 android:textColorHint="#757575"
                 android:textSize="14sp" />
 
-            <!-- 4. Repeat Until Stopped -->
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switchLoopAlarm"
                 android:layout_width="match_parent"
@@ -275,7 +265,6 @@
                 android:textColor="#111111"
                 android:textSize="14sp" />
 
-            <!-- 5. Max Alarm Volume on Trigger -->
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switchMaxVolume"
                 android:layout_width="match_parent"
@@ -288,5 +277,21 @@
                 android:textSize="14sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <!-- My Location Floating Button positioned cleanly ABOVE the bottom sheet -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/btnMyLocation"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:contentDescription="Show my location"
+        android:src="@android:drawable/ic_menu_mylocation"
+        android:translationY="-14dp"
+        app:backgroundTint="#FFFFFF"
+        app:elevation="12dp"
+        app:layout_anchor="@id/bottomPanel"
+        app:layout_anchorGravity="top|end"
+        app:tint="#1976D2" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
