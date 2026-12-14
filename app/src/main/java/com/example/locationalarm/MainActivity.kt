@@ -13,6 +13,7 @@ import android.graphics.Point
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private var radiusCircle: Polygon? = null
     private var myLocationOverlay: MyLocationNewOverlay? = null
     private var centerOnNextFix: Boolean = false
+    private var previewRingtone: Ringtone? = null
 
     data class PlaceSuggestion(val displayName: String, val lat: Double, val lon: Double)
 
@@ -111,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             @Suppress("DEPRECATION")
             val uri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                ?: result.data?.data
             val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
             if (uri != null) {
                 val ringtone = RingtoneManager.getRingtone(this, uri)
@@ -279,21 +282,7 @@ class MainActivity : AppCompatActivity() {
         switchMaxVolume.isChecked = prefs.getBoolean("MAX_VOLUME", true)
 
         findViewById<View>(R.id.rowRingtone).setOnClickListener {
-            val existingUriStr = prefs.getString("RINGTONE_URI", null)
-            val existingUri = if (!existingUriStr.isNullOrEmpty()) {
-                Uri.parse(existingUriStr)
-            } else {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            }
-
-            val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Alarm Ringtone")
-                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-            }
-            ringtonePickerLauncher.launch(pickerIntent)
+            showRingtoneSelectionDialog()
         }
 
         switchVibrate.setOnCheckedChangeListener { _, isChecked ->
@@ -315,6 +304,128 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putString("ALARM_LABEL", s?.toString() ?: "").apply()
             }
         })
+    }
+
+    private fun stopPreviewRingtone() {
+        try {
+            previewRingtone?.stop()
+        } catch (_: Exception) {
+        }
+        previewRingtone = null
+    }
+
+    private fun showRingtoneSelectionDialog() {
+        val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
+        val currentUriStr = prefs.getString("RINGTONE_URI", null)
+        val currentTitle = prefs.getString("RINGTONE_TITLE", "Default Alarm Sound")
+
+        val titles = mutableListOf<String>()
+        val uris = mutableListOf<Uri?>()
+
+        val defaultAlarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        titles.add("Default Alarm Sound")
+        uris.add(defaultAlarmUri)
+
+        titles.add("Silent (No Sound)")
+        uris.add(null)
+
+        try {
+            val manager = RingtoneManager(this).apply {
+                setType(RingtoneManager.TYPE_ALARM)
+            }
+            val cursor = manager.cursor
+            while (cursor.moveToNext()) {
+                val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX)
+                val uri = manager.getRingtoneUri(cursor.position)
+                if (!title.isNullOrBlank() && uri != null) {
+                    titles.add(title)
+                    uris.add(uri)
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        var selectedIndex = 0
+        if (currentTitle == "Silent (No Sound)" && currentUriStr.isNullOrEmpty()) {
+            selectedIndex = 1
+        } else if (!currentUriStr.isNullOrEmpty()) {
+            val foundIdx = uris.indexOfFirst { it?.toString() == currentUriStr }
+            if (foundIdx >= 0) {
+                selectedIndex = foundIdx
+            } else if (!currentTitle.isNullOrEmpty()) {
+                titles.add(2, currentTitle)
+                uris.add(2, Uri.parse(currentUriStr))
+                selectedIndex = 2
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Select Alarm Ringtone")
+            .setSingleChoiceItems(titles.toTypedArray(), selectedIndex) { _, which ->
+                selectedIndex = which
+                stopPreviewRingtone()
+                val chosenUri = uris[which]
+                if (chosenUri != null) {
+                    try {
+                        previewRingtone = RingtoneManager.getRingtone(this, chosenUri)?.apply {
+                            play()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            .setPositiveButton("OK") { _, _ ->
+                stopPreviewRingtone()
+                val chosenTitle = titles[selectedIndex]
+                val chosenUri = uris[selectedIndex]
+                if (chosenUri != null) {
+                    prefs.edit()
+                        .putString("RINGTONE_URI", chosenUri.toString())
+                        .putString("RINGTONE_TITLE", chosenTitle)
+                        .apply()
+                } else {
+                    prefs.edit()
+                        .remove("RINGTONE_URI")
+                        .putString("RINGTONE_TITLE", "Silent (No Sound)")
+                        .apply()
+                }
+                tvSelectedRingtone.text = chosenTitle
+            }
+            .setNeutralButton("All Ringtones / More...") { _, _ ->
+                stopPreviewRingtone()
+                openExternalRingtonePicker()
+            }
+            .setNegativeButton("Cancel") { _, _ ->
+                stopPreviewRingtone()
+            }
+            .setOnDismissListener {
+                stopPreviewRingtone()
+            }
+            .show()
+    }
+
+    private fun openExternalRingtonePicker() {
+        val prefs = getSharedPreferences(LocationAlarmService.PREFS_NAME, Context.MODE_PRIVATE)
+        val existingUriStr = prefs.getString("RINGTONE_URI", null)
+        val existingUri = if (!existingUriStr.isNullOrEmpty()) {
+            Uri.parse(existingUriStr)
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        }
+
+        val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Alarm Ringtone")
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+        }
+        try {
+            ringtonePickerLauncher.launch(pickerIntent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "No external ringtone picker found.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun saveAlarmSettingsNow() {
@@ -860,6 +971,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        stopPreviewRingtone()
         mapView.onPause()
         try {
             unregisterReceiver(distanceReceiver)
