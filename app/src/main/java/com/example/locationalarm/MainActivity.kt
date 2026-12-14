@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Point
+import android.graphics.Typeface
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -25,6 +26,8 @@ import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -34,6 +37,8 @@ import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -338,7 +343,7 @@ class MainActivity : AppCompatActivity() {
             while (cursor.moveToNext()) {
                 val title = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX)
                 val uri = manager.getRingtoneUri(cursor.position)
-                if (!title.isNullOrBlank() && uri != null) {
+                if (!title.isNullOrBlank() && uri != null && titles.none { it.equals(title, ignoreCase = true) }) {
                     titles.add(title)
                     uris.add(uri)
                 }
@@ -360,49 +365,136 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("Select Alarm Ringtone")
-            .setSingleChoiceItems(titles.toTypedArray(), selectedIndex) { _, which ->
-                selectedIndex = which
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+
+        val dialogView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(20), dp(18), dp(12))
+        }
+
+        val titleView = TextView(this).apply {
+            text = "Select Alarm Ringtone"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(6), 0, dp(6), dp(12))
+        }
+        dialogView.addView(titleView)
+
+        val maxListHeight = (resources.displayMetrics.heightPixels * 0.48f).toInt()
+        val listView = ListView(this).apply {
+            choiceMode = ListView.CHOICE_MODE_SINGLE
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_list_item_single_choice,
+                titles
+            )
+            setItemChecked(selectedIndex, true)
+            setSelection(selectedIndex)
+            setOnItemClickListener { _, _, position, _ ->
+                selectedIndex = position
                 stopPreviewRingtone()
-                val chosenUri = uris[which]
+                val chosenUri = uris[position]
                 if (chosenUri != null) {
                     try {
-                        previewRingtone = RingtoneManager.getRingtone(this, chosenUri)?.apply {
+                        previewRingtone = RingtoneManager.getRingtone(this@MainActivity, chosenUri)?.apply {
                             play()
                         }
                     } catch (_: Exception) {
                     }
                 }
             }
-            .setPositiveButton("OK") { _, _ ->
-                stopPreviewRingtone()
-                val chosenTitle = titles[selectedIndex]
-                val chosenUri = uris[selectedIndex]
-                if (chosenUri != null) {
-                    prefs.edit()
-                        .putString("RINGTONE_URI", chosenUri.toString())
-                        .putString("RINGTONE_TITLE", chosenTitle)
-                        .apply()
-                } else {
-                    prefs.edit()
-                        .remove("RINGTONE_URI")
-                        .putString("RINGTONE_TITLE", "Silent (No Sound)")
-                        .apply()
-                }
-                tvSelectedRingtone.text = chosenTitle
-            }
-            .setNeutralButton("All Ringtones / More...") { _, _ ->
-                stopPreviewRingtone()
-                openExternalRingtonePicker()
-            }
-            .setNegativeButton("Cancel") { _, _ ->
-                stopPreviewRingtone()
-            }
+        }
+        dialogView.addView(
+            listView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxListHeight)
+        )
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
+
+        val btnCancel = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            text = "Cancel"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        val btnMore = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            text = "All ringtones / more..."
+            isAllCaps = false
+            maxLines = 1
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        val btnOk = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            text = "OK"
+            isAllCaps = false
+            setTypeface(null, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+
+        // Exact order: 1. Cancel  2. All ringtones / more...  3. OK
+        buttonRow.addView(btnCancel)
+        buttonRow.addView(btnMore)
+        buttonRow.addView(btnOk)
+        dialogView.addView(
+            buttonRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogView)
             .setOnDismissListener {
                 stopPreviewRingtone()
             }
-            .show()
+            .create()
+
+        btnCancel.setOnClickListener {
+            stopPreviewRingtone()
+            dialog.dismiss()
+        }
+
+        btnMore.setOnClickListener {
+            stopPreviewRingtone()
+            dialog.dismiss()
+            openExternalRingtonePicker()
+        }
+
+        btnOk.setOnClickListener {
+            stopPreviewRingtone()
+            val chosenTitle = titles[selectedIndex]
+            val chosenUri = uris[selectedIndex]
+            if (chosenUri != null) {
+                prefs.edit()
+                    .putString("RINGTONE_URI", chosenUri.toString())
+                    .putString("RINGTONE_TITLE", chosenTitle)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .remove("RINGTONE_URI")
+                    .putString("RINGTONE_TITLE", "Silent (No Sound)")
+                    .apply()
+            }
+            tvSelectedRingtone.text = chosenTitle
+            dialog.dismiss()
+        }
+
+        dialog.show()
     }
 
     private fun openExternalRingtonePicker() {
